@@ -35,7 +35,7 @@ produces **dozens of clips and hours of footage**. Before a single cut, I used t
 video was even about, then guessing at titles and tags.
 
 **Footage Logger does that pre-edit pass for me.** It watches and listens to every clip, researches
-what works on YouTube for that kind of video, and hands me a plan. Most important, generates a skill for agentic video edit to follow.
+what works on YouTube for that kind of video, and hands me a plan, but most important, generates a skill for an agentic video editor to follow.
 
 ## Features
 
