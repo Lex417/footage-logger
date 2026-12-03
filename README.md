@@ -28,13 +28,12 @@
 
 ## The problem
 
-I film long days at geek fairs and conventions in Costa Rica for my YouTube channel. One shoot
-produces **dozens of clips and hours of footage**. Before a single cut, I used to lose an evening
-scrubbing through everything: finding the good moments, writing down prices, working out what the
+I film long format videos for my YouTube channel. One shoot
+produces **dozens of clips and hours of footage**. Before a single cut, I used to lose so much time going through everything: finding the good moments, writing down keynotes, working out what the
 video was even about, then guessing at titles and tags.
 
 **Footage Logger does that pre-edit pass for me.** It watches and listens to every clip, researches
-what works on YouTube for that kind of video, and hands me a plan.
+what works on YouTube for that kind of video, and hands me a plan. Most important, generates a skill for agentic video edit to follow.
 
 ## Features
 
