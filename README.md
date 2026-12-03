@@ -20,6 +20,8 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#what-you-get">What you get</a> ·
+  <a href="#real-runs">Real runs</a> ·
+  <a href="#why-this-matters-for-agentic-editing">Agentic editing</a> ·
   <a href="#design-decisions">Design decisions</a> ·
   <a href="#cost">Cost</a>
 </p>
@@ -228,6 +230,145 @@ classDiagram
     ProjectBrief *-- YouTubePackage
     ProjectBrief *-- StoryBeat
 ```
+
+## Real runs
+
+Two real shoots from my channel, run as-is. Nothing below is mocked; excerpts are trimmed and
+translated where the output was in Spanish.
+
+| | **Pack opening** · Dragon Ball | **Event recap** · THE DRAW card show |
+|---|---|---|
+| Footage | 2 clips (face cam + tabletop), 48.9 min | 31 clips from one day, 48.8 min |
+| Logged | 19 highlights with timestamps | 109 highlights, 15 prices said on camera |
+| Style detected | `pack_opening` | `event_recap` |
+| Story beats | 8 beats → 12 min target | 14 beats → 15 min target |
+| Caught on its own | Two angles of the same session: build a multicam, sync by waveform, use the face-cam mic as master | A 0.3 s accidental tap (skipped) and an `_enhanced` duplicate (keep after an audio A/B) |
+| Research + brief cost | $0.65 (99% of research input from cache) | n/a (run before usage tracking) |
+
+Neither context note said "pack opening" or named the hit card. The style, the story and the
+payoff all came from the footage.
+
+### Inside the Dragon Ball brief
+
+**Logline.** *"Lex opens Dragon Ball packs from 2024 back to 2015, from Masters B25 to out-of-print
+Panini, chasing the hit of the day: a Gohan & Goten Super Saiyan SPR."*
+
+**Hook it picked** (`hook_candidates[0]`):
+
+> `2026-10-31 22-41-09.mov` **985.0–994.5 s**: face-cam reaction, *"este es el hit del día... una
+> SPR"*. Cut on his face and don't show the card clearly. Add a "Más adelante..." text card and a
+> whoosh into the intro.
+
+**Story it built**, every beat backed by exact clip ranges:
+
+```mermaid
+gantt
+    title Dragon Ball pack opening · story beats (target seconds)
+    dateFormat X
+    axisFormat %M:%S
+    Cold open (SPR tease)            :a1, 0, 8s
+    Intro + product spread           :a2, after a1, 40s
+    Masters B25 & B24                :a3, after a2, 150s
+    Masters vs Fusion World          :a4, after a3, 35s
+    Perfect Combination              :a5, after a4, 110s
+    Critical Blow → SPR (PAYOFF)     :crit, a6, after a5, 140s
+    Panini 2015 vintage              :a7, after a6, 200s
+    Outro                            :a8, after a7, 30s
+```
+
+**Payoff and what not to spoil** (`payoff`, trimmed):
+
+> The payoff is the Gohan & Goten SPR from the last Critical Blow booster (face cam 968–994.5 s,
+> DJI 961–995.7 s). Do **not** show the full card, name it on screen, or say which pack it came
+> from before the Critical Blow chapter. Avoid a chapter title like "SPR Gohan y Goten"; use
+> "Critical Blow" instead. The Panini holo is a smaller second payoff that keeps the last 3 minutes
+> worth watching.
+
+**Gaps it flagged** before I opened the editor:
+
+- Clean close-ups or scans of every hit: the face cam is too dark and the tabletop angle has foil glare.
+- No timestamps for some pulls. Look between roughly 531 and 819 s on the DJI file.
+- A well-lit photo holding the SPR next to a 2015 Panini pack for the thumbnail.
+
+**YouTube package**, researched with sources:
+
+```text
+Titles     ¡Saqué a GOHAN y GOTEN SPR! Abriendo sobres de Dragon Ball del 2015 al 2024
+           Abrí sobres de Dragon Ball Z de hace MÁS DE 10 AÑOS (Panini 2015) + Masters B25
+Chapters   0:00 Intro · 0:48 Abriendo Masters B25 y B24 · 3:18 ¿Masters o Fusion World?
+           3:53 Perfect Combination · 5:43 Premium Pack Set Critical Blow · 8:03 Panini 2015
+Keyword    "abriendo sobres dragon ball": the most common opener in Spanish comparables
+           (youtube.com/watch?v=6AE4p2SQX1U). Volume unverified.
+Music      Lo-fi / boom-bap bed under commentary · retro 90s-anime-style synth rock on transitions
+           (royalty-free, NOT the original OST, to avoid Content ID) · riser + sting on the SPR
+```
+
+Note the honesty: keywords without volume data are marked *unverified* instead of invented.
+
+### Same tool, different video
+
+The event recap got a completely different shape: 14 beats across a day of booths, an
+$800 watch, a prize wheel and a pack battle, ending on a binder giveaway. Its payoff guard reads:
+
+> Never show the winner, the binder handoff or the "25" answer before the final chapter. The watch
+> price ("más de 800 dólares" at 0309 ~85.9 s) stays out of the cold open. The hook may use
+> reactions, not cards.
+
+## Why this matters for agentic editing
+
+The report is for me. **`brief.json` is for an editing agent.** An agent that cuts video can't
+watch 49 minutes of footage every time it makes a decision. With the brief, it doesn't have to:
+every creative decision is already pinned to a file and a time range, and validated against a schema.
+
+```mermaid
+flowchart LR
+    A["🎞️ Raw footage<br>49 min, 31 clips"] --> B["Footage Logger"]
+    B --> C[("brief.json<br><i>schema-validated</i>")]
+    C --> D["🤖 Editing agent"]
+    D --> E["timeline.json<br><i>shots, music, graphics</i>"]
+    E --> F["FFmpeg render"]
+    F --> G["▶️ Rough cut"]
+    G -.->|human notes| D
+
+    classDef key fill:#3b2318,stroke:#d97757,color:#f6e0d6
+    class C key
+```
+
+What each part of the brief does for the agent:
+
+| Brief field | What the editing agent does with it |
+|---|---|
+| `story_beats[].clips[]` | Becomes the timeline directly: `file` + `start_s`/`end_s` are exact cut points, in story order. |
+| `story_beats[].target_duration_s` | Pacing budget per section, so the cut hits the recommended length without guessing. |
+| `hook_candidates[]` | The first 5–10 seconds are already chosen, with instructions ("cut on his face, hide the card"). |
+| `payoff` | A hard constraint: shots that would spoil the reveal are kept out of earlier sections. |
+| `clips_to_drop[]` · `quality_issues` | What never to use: accidental clips, duplicates, shaky or dark ranges. |
+| `gaps[]` | A to-do list the agent hands back to the human (pickups, card scans, voice-over lines) instead of faking it. |
+| `music_mood[]` · `pacing_notes[]` | Picks music per section and decides cut rhythm (jump cuts, speed ramps). |
+| `editor_checklist[]` | Technical setup: multicam sync, master audio, frame-rate conform. |
+| `youtube.chapters_draft` | Chapter markers line up with the beats, so the description is ready when the render is. |
+
+For example, one beat from the Dragon Ball brief turns into timeline entries with no extra
+interpretation:
+
+```jsonc
+// brief.json → story_beats[1] "Intro and product spread"
+{ "file": "2026-10-31 22-41-09.mov",       "start_s": 3.0, "end_s": 55.6,
+  "note": "Main intro audio and face. Cut the false start at 61–82 s that follows." }
+{ "file": "DJI_20261031224055_0282_D.MP4", "start_s": 4.0, "end_s": 22.2,
+  "note": "Cut to the product spread on the line about 'un montón de boosters'. Add on-screen labels for each product." }
+```
+
+```jsonc
+// timeline.json, written by the editing agent
+{ "section": "intro", "src": "2026-10-31 22-41-09.mov",       "in": 3.0, "out": 55.6, "role": "a-roll" }
+{ "section": "intro", "src": "DJI_20261031224055_0282_D.MP4", "in": 4.0, "out": 22.2, "role": "b-roll",
+  "overlay": "product labels" }
+```
+
+That split is the point: **Claude does the watching and the judgement once, the result is cached
+as data, and every later step (cutting, re-cutting after notes, chapters, metadata) works from that
+data instead of from hours of video.**
 
 ## Quick start
 
