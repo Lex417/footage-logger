@@ -369,7 +369,13 @@ pytest
 ruff check .
 ```
 
-CI runs ruff and pytest on every push.
+CI runs ruff and pytest on every push. To run the same checks before every commit, plus guards
+that block raw footage, private keys and Anthropic API keys from ever being committed:
+
+```bash
+pip install pre-commit
+pre-commit install
+```
 
 ## Roadmap
 
