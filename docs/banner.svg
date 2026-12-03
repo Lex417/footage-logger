@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1117"/>
+      <stop offset="1" stop-color="#1b1430"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d97757"/>
+      <stop offset="1" stop-color="#f0b37e"/>
+    </linearGradient>
+    <pattern id="holes" width="40" height="22" patternUnits="userSpaceOnUse">
+      <rect x="10" y="5" width="20" height="12" rx="3" fill="#0d1117"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="360" fill="url(#bg)"/>
+
+  <!-- film strip -->
+  <g transform="translate(700 64) rotate(-6)">
+    <rect width="640" height="200" fill="#161b22" stroke="#30363d"/>
+    <rect width="640" height="22" fill="url(#holes)"/>
+    <rect y="178" width="640" height="22" fill="url(#holes)"/>
+    <g fill="#21262d" stroke="#30363d">
+      <rect x="16" y="34" width="140" height="132" rx="4"/>
+      <rect x="172" y="34" width="140" height="132" rx="4"/>
+      <rect x="328" y="34" width="140" height="132" rx="4"/>
+      <rect x="484" y="34" width="140" height="132" rx="4"/>
+    </g>
+    <g fill="#8b949e" font-size="13">
+      <text x="28" y="156">00:12 hook</text>
+      <text x="184" y="156">01:40 price</text>
+      <text x="340" y="156">03:05 reveal</text>
+      <text x="496" y="156">04:22 b-roll</text>
+    </g>
+    <g fill="none" stroke="url(#accent)" stroke-width="3">
+      <polyline points="40,120 70,90 95,105 130,60"/>
+      <circle cx="242" cy="96" r="30"/>
+      <path d="M375 125 l23 -55 l23 55 z"/>
+      <path d="M510 80 h90 M510 100 h70 M510 120 h80"/>
+    </g>
+  </g>
+
+  <text x="64" y="150" font-size="64" font-weight="700" fill="#e6edf3">Footage Logger</text>
+  <rect x="66" y="172" width="120" height="5" rx="2.5" fill="url(#accent)"/>
+  <text x="64" y="220" font-size="24" fill="#c9d1d9">Raw clips in. Edit-ready brief out.</text>
+  <text x="64" y="256" font-size="18" fill="#8b949e">Whisper · FFmpeg · Claude vision · Claude web search · structured outputs</text>
+</svg>

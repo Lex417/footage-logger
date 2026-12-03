@@ -1,96 +1,270 @@
-# Footage Logger
+<p align="center">
+  <img src="docs/banner.svg" alt="Footage Logger: raw clips in, edit-ready brief out" width="100%">
+</p>
 
-**Turn a folder of raw video clips into an edit-ready brief, before you open your editor.**
+<p align="center">
+  <a href="https://github.com/Lex417/footage-logger/actions/workflows/ci.yml"><img src="https://github.com/Lex417/footage-logger/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/Claude-Opus%205.5-D97757" alt="Claude Opus 5.5">
+  <img src="https://img.shields.io/badge/Whisper-local%20%26%20free-6e7681" alt="Whisper local">
+  <img src="https://img.shields.io/badge/code%20style-ruff-261230" alt="ruff">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT"></a>
+</p>
 
-I film long days at geek fairs and conventions in Costa Rica for my YouTube channel. A single
-shoot can produce dozens of clips and hours of footage. Before this tool, I spent an evening
-scrubbing through everything to find the good moments, write down prices, and work out
-what the video was even about. Then I spent more time guessing at titles and tags.
+<p align="center">
+  <b>Point it at a folder of raw video. Get back a clip-by-clip log, a story structure built on real timestamps,<br>
+  and a researched YouTube package before you open your editor.</b>
+</p>
 
-Footage Logger does that pre-edit work with Claude:
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#what-you-get">What you get</a> ·
+  <a href="#design-decisions">Design decisions</a> ·
+  <a href="#cost">Cost</a>
+</p>
 
-1. **Transcribes** every clip locally with Whisper (free, offline).
-2. **Looks at each clip**: it samples frames and sends them to Claude's vision model together
-   with the transcript, then gets back a structured log covering the summary, shot type,
-   people, items, prices said aloud, highlights with timestamps, quality problems, and a
-   usability score.
-3. **Researches YouTube** using Claude's web search tool: comparable videos, search terms
-   people actually use, title and thumbnail patterns, ideal length. Every claim comes with a
-   source URL.
-4. **Writes the pre-edit brief.** It works out the video's style (vlog, event recap, pack
-   opening, narrative, etc.) from what was actually filmed, then builds a story structure from
-   real clip timestamps. It also picks hook candidates, names the payoff to protect, lists
-   gaps to fill, and adds a YouTube package (titles, description, tags, keywords, chapters,
-   thumbnail ideas), written in the language spoken in the footage.
+---
 
-The output is a readable `report.md` for me and a machine-readable `brief.json` for my
-separate editing project to consume.
+## The problem
 
-```
-footage/                     footage/footage_log/
-├── C0001.MP4      ──▶       ├── report.md        ← read this first
-├── C0002.MP4                ├── brief.json       ← hand-off contract for the editor
-└── ...                      ├── clips.json / clips.csv
-                             ├── research.md      ← web research with sources
-                             ├── transcripts/     ← per-clip Whisper output (cached)
-                             ├── clips/           ← per-clip Claude logs (cached)
-                             └── frames/          ← sampled stills
-```
+I film long days at geek fairs and conventions in Costa Rica for my YouTube channel. One shoot
+produces **dozens of clips and hours of footage**. Before a single cut, I used to lose an evening
+scrubbing through everything: finding the good moments, writing down prices, working out what the
+video was even about, then guessing at titles and tags.
+
+**Footage Logger does that pre-edit pass for me.** It watches and listens to every clip, researches
+what works on YouTube for that kind of video, and hands me a plan.
+
+## Features
+
+| | |
+|---|---|
+| 🎙️ **Local transcription** | faster-whisper on CPU. Free, offline, auto-detects the language. |
+| 👁️ **Claude looks at every clip** | Sampled frames plus the transcript go to Claude's vision model and come back as a validated, structured log. |
+| ⏱️ **Highlights with timestamps** | The best moments with start and end times, and *why* each one works. |
+| 💰 **Prices and items** | Every price said or shown, the products featured, and who's on camera. |
+| 🔎 **Grounded web research** | Claude's web search tool finds comparable videos, real search terms and title patterns, and every claim carries a source URL. |
+| 🎬 **Story structure** | Style detection, hook candidates, story beats that point to real clips, the payoff to protect, and gaps to fill. |
+| 📦 **YouTube package** | Titles, description, tags, keywords, chapters and thumbnail ideas, written in the language spoken in the footage. |
+| 💾 **Cached and resumable** | Every step is saved the moment it finishes, so a crash or re-run never pays twice. |
 
 ## How it works
 
+```mermaid
+flowchart LR
+    subgraph RAW["📁 Raw footage"]
+        A[("clip_001.mp4<br>clip_002.mp4<br>…")]
+    end
+
+    subgraph LOCAL["💻 Local · free"]
+        B["ffprobe<br><i>metadata</i>"]
+        C["FFmpeg<br><i>6 sampled frames</i>"]
+        D["faster-whisper<br><i>transcript</i>"]
+    end
+
+    subgraph CLAUDE["🧠 Claude API"]
+        E["Vision + structured output<br><b>ClipLog</b> per clip"]
+        F["Web search tool<br><b>Research notes</b> + sources"]
+        G["Structured output<br><b>ProjectBrief</b>"]
+    end
+
+    subgraph RESULT["📄 footage_log/"]
+        H["report.md"]
+        I["brief.json"]
+        J["clips.csv / .json"]
+        K["research.md"]
+    end
+
+    A --> B & C & D
+    B & C & D --> E
+    E -->|all clip logs| F
+    E -->|all clip logs| G
+    F --> G
+    G --> H & I
+    E --> J
+    F --> K
+
+    classDef local fill:#1f2937,stroke:#6e7681,color:#e6edf3
+    classDef claude fill:#3b2318,stroke:#d97757,color:#f6e0d6
+    classDef out fill:#132a1e,stroke:#3fb950,color:#d2f4dc
+    class B,C,D local
+    class E,F,G claude
+    class H,I,J,K out
 ```
- clip ─▶ ffprobe ─▶ metadata ─┐
-     ─▶ ffmpeg  ─▶ frames  ───┼─▶ Claude (vision + structured output) ─▶ ClipLog
-     ─▶ Whisper ─▶ transcript ┘                                           │
-                                                                          ▼
-                     all ClipLogs ─▶ Claude + web search ─▶ research notes
-                                                                          │
-                     all ClipLogs + research ─▶ Claude (structured output) ─▶ ProjectBrief
+
+The pipeline runs in three stages:
+
+1. **Log every clip.** FFmpeg probes the file and samples frames, and Whisper transcribes the audio.
+   Claude then gets the frames (each labelled with its timestamp) plus the transcript and fills in a
+   strict schema.
+2. **Research once per project.** A digest of the best clips goes to Claude with the web search
+   tool, which looks up comparable videos, search terms people actually use, title and thumbnail
+   patterns, and ideal length.
+3. **Write the brief.** Claude gets every clip log plus the research and returns the edit plan and
+   the YouTube package, validated against the `ProjectBrief` model.
+
+### What Claude sees, and what it sends back
+
+<p align="center">
+  <img src="docs/frames.jpg" alt="Six frames sampled from one clip" width="100%">
+  <br><sub>The six frames sampled from a 21-second drive-up clip. These, plus the transcript, are all Claude gets.</sub>
+</p>
+
+<details open>
+<summary><b>Real output for that clip</b> (<code>footage_log/clips/…0300_D.json</code>, trimmed)</summary>
+
+```json
+{
+  "clip_type": "establishing",
+  "location_guess": "Museo de los Niños (Centro Costarricense de la Ciencia y la Cultura), San José, Costa Rica.",
+  "highlights": [
+    {
+      "start_s": 12.0, "end_s": 20.9, "kind": "b_roll",
+      "description": "Final approach as the castle facade grows to fill the frame. 'MUSEO DE LOS NIÑOS' is readable by 16-20s.",
+      "why_it_works": "This is the cleanest part of the clip: no dashboard, clear blue sky, and readable signage, so it works as a location reveal."
+    }
+  ],
+  "quality_issues": ["Dashboard edge and windshield are visible in the opening seconds (about 0-3s); trim this out."],
+  "energy": 2,
+  "usability": 3,
+  "suggested_use": "Start the cut at about 4s to drop the dashboard, and favor 12-20.9s for the facade reveal. Speed-ramping 4-12s would help keep the pace up."
+}
 ```
 
-Design choices:
+It read the sign on the building, found the usable range, and told me where to cut.
+</details>
 
-- **Structured outputs everywhere.** Every response is validated against Pydantic models
-  (`schemas.py`), so the JSON on disk always has the same shape and the editor project can
-  rely on it.
-- **Everything is cached.** Each clip's transcript and log are saved as soon as they finish.
-  A crash or a re-run only processes new clips, so you never pay twice for the same footage.
-- **Grounded, not made up.** The prompts require real timestamps from the transcript or frame
-  labels, every story beat must point to clips that exist, and research claims carry URLs.
-- **Safe defaults.** Uses `claude-opus-5-5` with server-side refusal fallbacks enabled,
-  and stops with a clear error on refusals or truncated output.
-- **One bad clip doesn't sink the batch.** Failures are logged and skipped.
+### Per-clip flow
 
-## Setup
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as Pipeline
+    participant FS as Cache (disk)
+    participant FF as FFmpeg
+    participant W as Whisper
+    participant C as Claude
 
-Requirements: Python 3.10+, [FFmpeg](https://ffmpeg.org/download.html) on your PATH, and an
+    P->>FS: clips/{clip}.json exists?
+    alt cached
+        FS-->>P: ClipLog (no API call)
+    else new clip
+        P->>FF: probe + extract N frames
+        P->>W: transcribe audio
+        W-->>FS: transcripts/{clip}.json
+        P->>C: frames + transcript + context
+        C-->>P: ClipAnalysis (schema-validated)
+        P->>FS: clips/{clip}.json
+    end
+```
+
+## What you get
+
+```text
+footage/                          footage/footage_log/
+├── C0001.MP4                     ├── report.md        ← read this first
+├── C0002.MP4       ───────▶      ├── brief.json       ← machine-readable edit plan
+├── C0003.MP4                     ├── clips.csv        ← every clip, sortable in Excel
+└── …                             ├── clips.json
+                                  ├── research.md      ← web research with sources
+                                  ├── transcripts/     ← per-clip Whisper output (cached)
+                                  ├── clips/           ← per-clip Claude logs (cached)
+                                  └── frames/          ← sampled stills
+```
+
+`brief.json` is the hand-off contract for my separate editing project, so its shape never changes
+from run to run.
+
+### Data model
+
+```mermaid
+classDiagram
+    direction LR
+    class ClipLog {
+        file, duration_s, fps
+        summary
+        clip_type
+        location_guess
+        people[]
+        items[]
+        prices[] PriceMention
+        highlights[] Moment
+        quality_issues[]
+        audio_quality
+        energy 1-5
+        usability 1-5
+        suggested_use
+        tags[]
+    }
+    class ProjectBrief {
+        video_style
+        logline
+        hook_candidates[] ClipRef
+        story_beats[] StoryBeat
+        payoff
+        pacing_notes[]
+        music_mood[]
+        clips_to_drop[] ClipRef
+        gaps[]
+        editor_checklist[]
+    }
+    class YouTubePackage {
+        title_options[]
+        description
+        tags[] / hashtags[]
+        keywords[] Keyword
+        chapters_draft[]
+        thumbnail_concepts[]
+        recommended_length_min
+        research_insights[] Insight
+    }
+    class StoryBeat {
+        name, purpose
+        clips[] ClipRef
+        target_duration_s
+    }
+    ClipLog "many" --> "1" ProjectBrief : summarised into
+    ProjectBrief *-- YouTubePackage
+    ProjectBrief *-- StoryBeat
+```
+
+## Quick start
+
+**You need:** Python 3.10+, [FFmpeg](https://ffmpeg.org/download.html) on your PATH, and an
 [Anthropic API key](https://console.anthropic.com/).
 
 ```bash
 git clone https://github.com/Lex417/footage-logger
 cd footage-logger
 pip install -e .
-cp .env.example .env   # then paste your API key into .env
+cp .env.example .env        # paste your API key into .env
 ```
-
-## Usage
 
 ```bash
 # Cheap test on the first 3 clips
-footage-logger "D:/footage/fair-day" --limit 3 -c "Costa Rica geek fair vlog in Spanish, for toy and TCG collectors"
+footage-logger "D:/footage/fair-day" --limit 3 \
+  -c "Costa Rica geek fair vlog in Spanish, for toy and TCG collectors"
 
 # Full run
-footage-logger "D:/footage/fair-day" -c "Costa Rica geek fair vlog in Spanish, for toy and TCG collectors"
+footage-logger "D:/footage/fair-day" \
+  -c "Costa Rica geek fair vlog in Spanish, for toy and TCG collectors"
 ```
+
+Then open `D:/footage/fair-day/footage_log/report.md`.
+
+<details>
+<summary><b>All options</b></summary>
 
 | Option | What it does |
 |---|---|
 | `-c, --context` | Who the video is for and what it is. Improves every step. |
+| `-o, --out` | Output folder (default `<folder>/footage_log`). |
 | `--limit N` | Only process the first N clips. |
 | `--frames N` | Frames sampled per clip (default 6). |
 | `-r, --recursive` | Include clips in subfolders. |
 | `--no-research` | Skip web research (keywords are marked unverified). |
+| `--max-searches N` | Web searches allowed for research (default 8). |
 | `--clips-only` | Log clips only, no research or brief. |
 | `--force` | Ignore the cache and redo everything. |
 | `--language es` | Force the spoken language instead of auto-detecting. |
@@ -98,12 +272,43 @@ footage-logger "D:/footage/fair-day" -c "Costa Rica geek fair vlog in Spanish, f
 | `--whisper-device` | `cpu` (default) or `cuda`. |
 | `--model` | Claude model id (default `claude-opus-5-5`). |
 
+</details>
+
+## Design decisions
+
+| Decision | Why |
+|---|---|
+| **Structured outputs everywhere** | Every response is validated against Pydantic models in [`schemas.py`](src/footage_logger/schemas.py). The JSON on disk always has the same shape, so downstream tools can rely on it. |
+| **Cache every step** | Transcripts and clip logs are written the moment they finish. Re-runs only process new clips, so you never pay twice for the same footage. |
+| **Grounded, not invented** | Prompts require real timestamps from the transcript or frame labels, every story beat must point to clips that exist, and research claims carry URLs. |
+| **Local where it's free** | Transcription and frame extraction run on your machine. Only what needs judgement goes to Claude. |
+| **Fail loudly, degrade gracefully** | Refusals and truncated output stop with a clear error. One bad clip is logged and skipped instead of sinking the batch. |
+| **Testable without the API** | The Claude client sits behind a small `Analyst` protocol, so tests run on a fake client and generated test video. |
+
 ## Cost
 
-Transcription runs locally and costs nothing. Each clip is one Claude request with a few
-downscaled frames plus its transcript, which is roughly a few cents per clip on Opus. Research
-and the brief are one request each per project. Use `--limit` to check the output and cost on a
-few clips first.
+| Step | Where it runs | Rough cost |
+|---|---|---|
+| Transcription, frames | Your PC | Free |
+| Clip log | Claude, 1 request per clip | A few cents per clip |
+| Research | Claude + web search, 1 per project | Cents, plus search fees |
+| Brief | Claude, 1 per project | Cents |
+
+Run with `--limit 3` first to check quality and cost on your own footage.
+
+## Project layout
+
+```text
+src/footage_logger/
+├── cli.py          # argument parsing, entry point
+├── pipeline.py     # orchestration + on-disk caching
+├── media.py        # ffprobe, frame sampling, audio decode
+├── transcribe.py   # faster-whisper wrapper
+├── claude.py       # Claude client: vision log, web research, brief
+├── prompts.py      # system prompts
+├── schemas.py      # Pydantic models (the output contract)
+└── report.py       # report.md renderer
+```
 
 ## Development
 
@@ -113,14 +318,15 @@ pytest
 ruff check .
 ```
 
-Tests use a fake Claude client and generated test video, so they make no API calls.
+CI runs ruff and pytest on every push.
 
 ## Roadmap
 
-- Use the Message Batches API for clip logging (50% cheaper for big shoots)
-- Scene-change frame sampling instead of evenly spaced frames
-- Direct export to an editing timeline (in the separate editor project)
+- [ ] Message Batches API for clip logging (50% cheaper on big shoots)
+- [ ] Scene-change frame sampling instead of evenly spaced frames
+- [ ] Direct export to an editing timeline (in the companion editor project)
+- [ ] GPU Whisper path for long shoots
 
 ## License
 
-MIT
+[MIT](LICENSE) © Lex417
