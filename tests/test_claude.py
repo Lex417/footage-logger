@@ -35,8 +35,8 @@ class StubMessages:
         return StubStream(self.response)
 
     def create(self, **kw):
-        self.calls.append(kw)
-        return self.response
+        # Large max_tokens budgets require streaming in the real SDK, so nothing should call this.
+        raise AssertionError("use messages.stream(); the SDK rejects non-streaming calls with big budgets")
 
 
 def stub_client(response):

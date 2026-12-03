@@ -186,7 +186,7 @@ class ClaudeAnalyst:
         tools = [{"type": "web_search_20260209", "name": "web_search", "max_uses": max_searches}]
 
         for _ in range(5):  # server-side search loops can pause; resume a few times at most
-            response = self.client.beta.messages.create(
+            with self.client.beta.messages.stream(  # streamed: the SDK refuses large non-streaming budgets
                 model=self.model,
                 max_tokens=RESEARCH_MAX_TOKENS,
                 betas=[FALLBACK_BETA],
@@ -195,7 +195,8 @@ class ClaudeAnalyst:
                 messages=messages,
                 tools=tools,
                 output_config={"effort": "high"},
-            )
+            ) as stream:
+                response = stream.get_final_message()
             self._record("research", response)
             if response.stop_reason != "pause_turn":
                 break
