@@ -271,8 +271,52 @@ Then open `D:/footage/fair-day/footage_log/report.md`.
 | `--whisper-model` | `tiny`, `base`, `small` (default), `medium`, `large-v3`. |
 | `--whisper-device` | `cpu` (default) or `cuda`. |
 | `--model` | Claude model id (default `claude-opus-5-5`). |
+| `--min-duration S` | Skip clips shorter than S seconds, like accidental taps (default 1.0). |
+| `--on EVENT=CMD` | Run a shell command on a pipeline event (repeatable). See [Hooks](#hooks). |
 
 </details>
+
+## Hooks
+
+Run your own code before, during and after a run. Events fire in this order:
+
+```mermaid
+flowchart LR
+    A([run_start]) --> B([clip_start])
+    B --> C{clip}
+    C -->|logged| D([clip_done])
+    C -->|too short| E([clip_skipped])
+    C -->|error| F([clip_failed])
+    D & E & F -->|next clip| B
+    D & E & F -->|last clip| G([brief_done])
+    G --> H([run_done])
+```
+
+**From the CLI**, each command gets the event as environment variables: `FL_EVENT`, `FL_DATA`
+(every field as JSON) and one `FL_<FIELD>` per simple field.
+
+```powershell
+# Open the report when the brief is ready, and beep on every failed clip (Windows)
+footage-logger D:\footage --on brief_done="start %FL_REPORT%" --on clip_failed="powershell -c [console]::beep(800,300)"
+```
+
+```bash
+# Post to a Slack webhook when the run finishes (macOS / Linux)
+footage-logger ~/footage --on run_done='curl -s -X POST -d "{\"text\":\"Logged $FL_LOGGED clips\"}" "$SLACK_WEBHOOK"'
+```
+
+**From Python**:
+
+```python
+from footage_logger.hooks import Hooks
+
+hooks = Hooks()
+hooks.on("clip_done", lambda e: print(f"{e.data['file']}: usability {e.data['usability']}/5"))
+Pipeline(analyst, transcriber, out_dir, hooks=hooks).run(folder)
+```
+
+A hook that raises or exits non-zero is reported and ignored, so a broken hook never costs you a
+run. `run_done` fires even when the run errors, with `ok=false`.
 
 ## Design decisions
 

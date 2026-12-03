@@ -16,6 +16,7 @@ from typing import Protocol
 
 from . import media
 from .claude import ResearchNotes
+from .hooks import Hooks
 from .report import render_report
 from .schemas import ClipAnalysis, ClipLog, ProjectBrief, Transcript
 
@@ -78,12 +79,14 @@ class Pipeline:
         out_dir: Path,
         options: Options | None = None,
         log: Callable[[str], None] = print,
+        hooks: Hooks | None = None,
     ) -> None:
         self.analyst = analyst
         self.transcriber = transcriber
         self.out = out_dir
         self.opts = options or Options()
         self.log = log
+        self.hooks = hooks or Hooks(log=log)
 
     # --------------------------------------------------------------- steps
 
@@ -151,25 +154,41 @@ class Pipeline:
         logs: list[ClipLog] = []
         failed: list[str] = []
         skipped: list[str] = []
+        self.hooks.emit("run_start", folder=str(folder), clips=len(clips))
         for i, path in enumerate(clips, 1):
             self.log(f"[{i}/{len(clips)}] {path.name}")
+            self.hooks.emit("clip_start", file=path.name, index=i, total=len(clips))
             try:
-                logs.append(self.log_clip(folder, path))
+                clip = self.log_clip(folder, path)
             except SkipClip as e:
                 skipped.append(path.name)
                 self.log(f"    skipped: {e}")
+                self.hooks.emit("clip_skipped", file=path.name, reason=str(e))
             except Exception as e:  # noqa: BLE001 - one bad clip shouldn't sink the batch
                 failed.append(path.name)
                 self.log(f"    failed: {e}")
+                self.hooks.emit("clip_failed", file=path.name, error=str(e))
+            else:
+                logs.append(clip)
+                self.hooks.emit("clip_done", file=path.name, usability=clip.usability, clip_type=clip.clip_type)
 
         self._write_clip_tables(logs)
         if skipped:
             self.log(f"{len(skipped)} clip(s) skipped on purpose: {', '.join(skipped)}")
         if failed:
             self.log(f"{len(failed)} clip(s) failed and were skipped: {', '.join(failed)}")
-        if not logs or not self.opts.brief:
-            return None
 
+        ok = False
+        try:
+            brief = self._write_brief(logs) if logs and self.opts.brief else None
+            ok = True
+            return brief
+        finally:
+            self.hooks.emit(
+                "run_done", out=str(self.out), ok=ok, logged=len(logs), skipped=len(skipped), failed=len(failed)
+            )
+
+    def _write_brief(self, logs: list[ClipLog]) -> ProjectBrief:
         research = None
         if self.opts.research:
             self.log("Researching YouTube trends with web search...")
@@ -179,8 +198,10 @@ class Pipeline:
         clip_json = json.dumps([c.model_dump() for c in logs], ensure_ascii=False)
         brief = self.analyst.build_brief(clip_json, research, self.opts.context)
         (self.out / "brief.json").write_text(brief.model_dump_json(indent=2), encoding="utf-8")
-        (self.out / "report.md").write_text(render_report(brief, logs, research), encoding="utf-8")
-        self.log(f"Done. Open {self.out / 'report.md'}")
+        report = self.out / "report.md"
+        report.write_text(render_report(brief, logs, research), encoding="utf-8")
+        self.log(f"Done. Open {report}")
+        self.hooks.emit("brief_done", report=str(report), brief=str(self.out / "brief.json"))
         return brief
 
     def _write_clip_tables(self, logs: list[ClipLog]) -> None:

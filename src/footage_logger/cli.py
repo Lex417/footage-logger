@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .hooks import EVENTS, Hooks, parse_hook_spec, shell_hook
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -39,6 +40,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--whisper-model", default="small", help="faster-whisper model size (default small)")
     p.add_argument("--whisper-device", default="cpu", help="cpu or cuda (default cpu)")
     p.add_argument("--language", default=None, help="Spoken language code, e.g. es (default: auto-detect)")
+    p.add_argument(
+        "--on",
+        metavar="EVENT=COMMAND",
+        action="append",
+        default=[],
+        help=f"Run a shell command on a pipeline event (repeatable). Events: {', '.join(EVENTS)}",
+    )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return p
 
@@ -48,6 +56,15 @@ def main(argv: list[str] | None = None) -> int:
     if not args.folder.is_dir():
         print(f"Not a folder: {args.folder}", file=sys.stderr)
         return 2
+
+    hooks = Hooks()
+    for spec in args.on:
+        try:
+            event, command = parse_hook_spec(spec)
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 2
+        hooks.on(event, shell_hook(command))
 
     try:
         from dotenv import load_dotenv
@@ -84,6 +101,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
         out_dir=args.out or args.folder / "footage_log",
         options=options,
+        hooks=hooks,
     )
     pipeline.run(args.folder)
     return 0
