@@ -23,7 +23,38 @@ CLIP_MAX_TOKENS = 16_000
 RESEARCH_MAX_TOKENS = 32_000
 BRIEF_MAX_TOKENS = 64_000
 
+# USD per million tokens, from platform.claude.com/docs (Dec 2026). Models not listed get token counts only.
+PRICES_PER_MTOK = {
+    "claude-opus-5-5": {"input": 4.0, "output": 20.0, "cache_read": 0.20, "cache_write": 5.0},
+}
+
 T = TypeVar("T", bound=BaseModel)
+
+
+@dataclass
+class StepUsage:
+    requests: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    web_searches: int = 0
+
+    def add(self, usage) -> None:
+        self.requests += 1
+        self.input_tokens += getattr(usage, "input_tokens", 0) or 0
+        self.output_tokens += getattr(usage, "output_tokens", 0) or 0
+        self.cache_read_tokens += getattr(usage, "cache_read_input_tokens", 0) or 0
+        self.cache_write_tokens += getattr(usage, "cache_creation_input_tokens", 0) or 0
+        self.web_searches += getattr(getattr(usage, "server_tool_use", None), "web_search_requests", 0) or 0
+
+    def cost_usd(self, prices: dict[str, float]) -> float:
+        return (
+            self.input_tokens * prices["input"]
+            + self.output_tokens * prices["output"]
+            + self.cache_read_tokens * prices["cache_read"]
+            + self.cache_write_tokens * prices["cache_write"]
+        ) / 1_000_000
 
 
 class ClaudeError(RuntimeError):
@@ -61,8 +92,28 @@ class ClaudeAnalyst:
     def __init__(self, client: anthropic.Anthropic | None = None, model: str = DEFAULT_MODEL) -> None:
         self.client = client or anthropic.Anthropic()
         self.model = model
+        self.usage: dict[str, StepUsage] = {}
 
-    def _parse(self, schema: type[T], system: str, content: list[dict] | str, effort: str, max_tokens: int) -> T:
+    def _record(self, step: str, response) -> None:
+        usage = getattr(response, "usage", None)
+        if usage is not None:
+            self.usage.setdefault(step, StepUsage()).add(usage)
+
+    def usage_report(self) -> dict:
+        """Tokens (and estimated USD, when the model's price is known) spent by this run, per step."""
+        prices = PRICES_PER_MTOK.get(self.model)
+        steps = {}
+        for step, u in self.usage.items():
+            steps[step] = {**u.__dict__, **({"cost_usd": round(u.cost_usd(prices), 4)} if prices else {})}
+        report: dict = {"model": self.model, "steps": steps}
+        if prices:
+            report["total_cost_usd"] = round(sum(s["cost_usd"] for s in steps.values()), 4)
+            report["note"] = "Estimate from token counts; web search fees are not included."
+        return report
+
+    def _parse(
+        self, step: str, schema: type[T], system: str, content: list[dict] | str, effort: str, max_tokens: int
+    ) -> T:
         # Streamed so large budgets don't hit HTTP timeouts. The schema goes in output_config rather than
         # output_format so we can check stop_reason *before* parsing: a truncated reply is half a JSON
         # document, and parsing it first would hide the real cause behind a JSON error.
@@ -76,6 +127,7 @@ class ClaudeAnalyst:
             output_config={"effort": effort, "format": _json_format(schema)},
         ) as stream:
             response = stream.get_final_message()
+        self._record(step, response)
         _check(response)
         text = "".join(b.text for b in response.content if b.type == "text")
         if not text:
@@ -116,7 +168,7 @@ class ClaudeAnalyst:
                 f"{transcript.as_prompt_text()}\n\nLog this clip.",
             }
         )
-        return self._parse(ClipAnalysis, CLIP_SYSTEM, content, effort="medium", max_tokens=CLIP_MAX_TOKENS)
+        return self._parse("clips", ClipAnalysis, CLIP_SYSTEM, content, effort="medium", max_tokens=CLIP_MAX_TOKENS)
 
     # ------------------------------------------------------------ research
 
@@ -144,6 +196,7 @@ class ClaudeAnalyst:
                 tools=tools,
                 output_config={"effort": "high"},
             )
+            self._record("research", response)
             if response.stop_reason != "pause_turn":
                 break
             messages.append({"role": "assistant", "content": response.content})
@@ -178,4 +231,4 @@ class ClaudeAnalyst:
             f"<research_notes>\n{research_text}\n</research_notes>\n\n"
             "Write the pre-edit brief."
         )
-        return self._parse(ProjectBrief, BRIEF_SYSTEM, content, effort="high", max_tokens=BRIEF_MAX_TOKENS)
+        return self._parse("brief", ProjectBrief, BRIEF_SYSTEM, content, effort="high", max_tokens=BRIEF_MAX_TOKENS)

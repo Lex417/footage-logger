@@ -184,9 +184,37 @@ class Pipeline:
             ok = True
             return brief
         finally:
+            cost = self._write_usage()
             self.hooks.emit(
-                "run_done", out=str(self.out), ok=ok, logged=len(logs), skipped=len(skipped), failed=len(failed)
+                "run_done",
+                out=str(self.out),
+                ok=ok,
+                logged=len(logs),
+                skipped=len(skipped),
+                failed=len(failed),
+                cost_usd=cost,
             )
+
+    def _write_usage(self) -> float | None:
+        """Save what this run spent to usage.json and print a one-line summary. Cached clips cost nothing."""
+        usage_report = getattr(self.analyst, "usage_report", None)
+        if not callable(usage_report):
+            return None
+        report = usage_report()
+        if not report.get("steps"):
+            self.log("Usage: no API calls this run (everything came from the cache).")
+            return 0.0
+        (self.out / "usage.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        parts = []
+        for step, u in report["steps"].items():
+            cached = u["cache_read_tokens"] / max(1, u["input_tokens"] + u["cache_read_tokens"])
+            parts.append(
+                f"{step} {u['requests']}x, {u['input_tokens'] + u['cache_read_tokens']:,} in "
+                f"({cached:.0%} cached) / {u['output_tokens']:,} out"
+            )
+        total = report.get("total_cost_usd")
+        self.log("Usage: " + "; ".join(parts) + (f". Estimated cost ${total:.2f}" if total is not None else ""))
+        return total
 
     def _write_brief(self, logs: list[ClipLog]) -> ProjectBrief:
         research = None

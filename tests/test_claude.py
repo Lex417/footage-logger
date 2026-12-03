@@ -100,3 +100,37 @@ def test_research_collects_sources():
     assert notes.text == "Use Spanish titles."
     assert notes.sources == ["https://a.com", "https://b.com"]
     assert messages.calls[0]["tools"][0]["type"] == "web_search_20260209"
+
+
+def test_usage_is_tracked_per_step_with_cost():
+    response = text_response(make_analysis().model_dump_json())
+    response.usage = SimpleNamespace(
+        input_tokens=1_000_000,
+        output_tokens=100_000,
+        cache_read_input_tokens=500_000,
+        cache_creation_input_tokens=0,
+        server_tool_use=None,
+    )
+    client, _ = stub_client(response)
+    analyst = ClaudeAnalyst(client=client)
+    info = ClipInfo(Path("a.mp4"), 1.0, 640, 360, 30.0, False)
+    analyst.analyze_clip(info, [], Transcript())
+    analyst.analyze_clip(info, [], Transcript())
+
+    report = analyst.usage_report()
+    clips = report["steps"]["clips"]
+    assert clips["requests"] == 2 and clips["output_tokens"] == 200_000
+    # 2 x (1M in * $4 + 0.1M out * $20 + 0.5M cache read * $0.20) = 2 x $6.10
+    assert clips["cost_usd"] == pytest.approx(12.20)
+    assert report["total_cost_usd"] == pytest.approx(12.20)
+
+
+def test_unknown_model_reports_tokens_without_cost():
+    response = text_response(make_analysis().model_dump_json())
+    response.usage = SimpleNamespace(input_tokens=10, output_tokens=5)
+    client, _ = stub_client(response)
+    analyst = ClaudeAnalyst(client=client, model="some-future-model")
+    analyst.analyze_clip(ClipInfo(Path("a.mp4"), 1.0, 640, 360, 30.0, False), [], Transcript())
+    report = analyst.usage_report()
+    assert report["steps"]["clips"]["input_tokens"] == 10
+    assert "total_cost_usd" not in report

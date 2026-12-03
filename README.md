@@ -168,6 +168,7 @@ footage/                          footage/footage_log/
 ├── C0003.MP4                     ├── clips.csv        ← every clip, sortable in Excel
 └── …                             ├── clips.json
                                   ├── research.md      ← web research with sources
+                                  ├── usage.json       ← tokens and estimated cost per step
                                   ├── transcripts/     ← per-clip Whisper output (cached)
                                   ├── clips/           ← per-clip Claude logs (cached)
                                   └── frames/          ← sampled stills
@@ -334,11 +335,17 @@ run. `run_done` fires even when the run errors, with `ok=false`.
 | Step | Where it runs | Rough cost |
 |---|---|---|
 | Transcription, frames | Your PC | Free |
-| Clip log | Claude, 1 request per clip | A few cents per clip |
+| Clip log | Claude, 1 request per clip | About $0.035 per clip (measured, Opus 5.5, 6 frames) |
 | Research | Claude + web search, 1 per project | Cents, plus search fees |
 | Brief | Claude, 1 per project | Cents |
 
-Run with `--limit 3` first to check quality and cost on your own footage.
+Every run prints what it spent and saves it to `usage.json`, per step, with how much of the input was served from the prompt cache:
+
+```text
+Usage: clips 2x, 8,153 in (25% cached) / 1,802 out. Estimated cost $0.07
+```
+
+Clips that come from the cache cost nothing. Run with `--limit 3` first to check quality and cost on your own footage.
 
 ## Project layout
 
