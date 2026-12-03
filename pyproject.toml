@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "footage-logger"
+version = "0.1.0"
+description = "Log raw video footage with Claude and get a pre-edit brief plus a YouTube package."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "Lex417" }]
+dependencies = [
+    "anthropic>=2.16",
+    "pydantic>=2.7",
+    "numpy>=1.26",
+    "faster-whisper>=1.1",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+footage-logger = "footage_logger.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/footage_logger"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "BLE", "PLW", "C4"]
