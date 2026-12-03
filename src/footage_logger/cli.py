@@ -25,6 +25,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--frames", type=int, default=6, help="Frames sampled per clip (default 6)")
     p.add_argument("--limit", type=int, help="Only process the first N clips (good for a cheap test run)")
     p.add_argument("-r", "--recursive", action="store_true", help="Include clips in subfolders")
+    p.add_argument(
+        "--min-duration",
+        type=float,
+        default=1.0,
+        help="Skip clips shorter than this many seconds, e.g. accidental taps (default 1.0)",
+    )
     p.add_argument("--no-research", action="store_true", help="Skip the web research step")
     p.add_argument("--max-searches", type=int, default=8, help="Web searches allowed for research (default 8)")
     p.add_argument("--clips-only", action="store_true", help="Log clips but skip research and the brief")
@@ -66,6 +72,7 @@ def main(argv: list[str] | None = None) -> int:
         force=args.force,
         limit=args.limit,
         recursive=args.recursive,
+        min_duration_s=args.min_duration,
     )
     pipeline = Pipeline(
         analyst=ClaudeAnalyst(model=args.model or DEFAULT_MODEL),

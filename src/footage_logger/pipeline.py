@@ -40,6 +40,11 @@ class Options:
     force: bool = False
     limit: int | None = None
     recursive: bool = False
+    min_duration_s: float = 1.0
+
+
+class SkipClip(Exception):
+    """A clip that is fine to leave out (an accidental tap, a clip too short to log). Not an error."""
 
 
 def clip_key(folder: Path, path: Path) -> str:
@@ -98,6 +103,8 @@ class Pipeline:
             return ClipLog.model_validate_json(cache.read_text(encoding="utf-8"))
 
         info = media.probe(path)
+        if info.duration_s < self.opts.min_duration_s:
+            raise SkipClip(f"too short ({info.duration_s:.1f}s < {self.opts.min_duration_s:g}s)")
         transcript = self.transcript_for(key, info)
         frames = media.extract_frames(
             path, media.frame_times(info.duration_s, self.opts.frames), self.out / "frames" / key
@@ -143,15 +150,21 @@ class Pipeline:
 
         logs: list[ClipLog] = []
         failed: list[str] = []
+        skipped: list[str] = []
         for i, path in enumerate(clips, 1):
             self.log(f"[{i}/{len(clips)}] {path.name}")
             try:
                 logs.append(self.log_clip(folder, path))
+            except SkipClip as e:
+                skipped.append(path.name)
+                self.log(f"    skipped: {e}")
             except Exception as e:  # noqa: BLE001 - one bad clip shouldn't sink the batch
                 failed.append(path.name)
-                self.log(f"    skipped: {e}")
+                self.log(f"    failed: {e}")
 
         self._write_clip_tables(logs)
+        if skipped:
+            self.log(f"{len(skipped)} clip(s) skipped on purpose: {', '.join(skipped)}")
         if failed:
             self.log(f"{len(failed)} clip(s) failed and were skipped: {', '.join(failed)}")
         if not logs or not self.opts.brief:

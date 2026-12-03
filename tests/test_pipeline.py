@@ -155,10 +155,7 @@ def test_digest_lists_best_clips_first():
     assert "2 clips" in digest
 
 
-@needs_ffmpeg
-def test_end_to_end_with_cache(tmp_path):
-    footage = tmp_path / "footage"
-    footage.mkdir()
+def make_clip(path: Path, duration: float = 3) -> None:
     subprocess.run(
         [
             "ffmpeg",
@@ -167,16 +164,40 @@ def test_end_to_end_with_cache(tmp_path):
             "-f",
             "lavfi",
             "-i",
-            "testsrc=size=320x240:rate=25:duration=3",
+            f"testsrc=size=320x240:rate=25:duration={duration}",
             "-f",
             "lavfi",
             "-i",
-            "sine=frequency=440:duration=3",
+            f"sine=frequency=440:duration={duration}",
             "-shortest",
-            str(footage / "a.mp4"),
+            str(path),
         ],
         check=True,
     )
+
+
+@needs_ffmpeg
+def test_too_short_clip_is_skipped_without_api_call(tmp_path):
+    footage = tmp_path / "footage"
+    footage.mkdir()
+    make_clip(footage / "tap.mp4", duration=0.3)
+    make_clip(footage / "real.mp4", duration=3)
+
+    analyst, lines = FakeAnalyst(), []
+    Pipeline(analyst, FakeTranscriber(), tmp_path / "log", Options(frames=2, brief=False), log=lines.append).run(
+        footage
+    )
+
+    assert analyst.clip_calls == 1
+    assert any("tap.mp4" in line and "skipped on purpose" in line for line in lines)
+    assert not any("failed" in line for line in lines)
+
+
+@needs_ffmpeg
+def test_end_to_end_with_cache(tmp_path):
+    footage = tmp_path / "footage"
+    footage.mkdir()
+    make_clip(footage / "a.mp4")
 
     analyst = FakeAnalyst()
     out = tmp_path / "log"
