@@ -6,9 +6,23 @@ from types import SimpleNamespace
 import pytest
 from test_pipeline import make_analysis
 
-from footage_logger.claude import ClaudeAnalyst, ClaudeError
+from footage_logger.claude import BRIEF_MAX_TOKENS, CLIP_MAX_TOKENS, ClaudeAnalyst, ClaudeError
 from footage_logger.media import ClipInfo
 from footage_logger.schemas import Segment, Transcript
+
+
+class StubStream:
+    def __init__(self, response):
+        self.response = response
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def get_final_message(self):
+        return self.response
 
 
 class StubMessages:
@@ -16,9 +30,9 @@ class StubMessages:
         self.response = response
         self.calls = []
 
-    def parse(self, **kw):
+    def stream(self, **kw):
         self.calls.append(kw)
-        return self.response
+        return StubStream(self.response)
 
     def create(self, **kw):
         self.calls.append(kw)
@@ -30,10 +44,14 @@ def stub_client(response):
     return SimpleNamespace(beta=SimpleNamespace(messages=messages)), messages
 
 
+def text_response(text, stop_reason="end_turn"):
+    return SimpleNamespace(stop_reason=stop_reason, content=[SimpleNamespace(type="text", text=text)])
+
+
 def test_analyze_clip_sends_frames_and_transcript(tmp_path):
     frame = tmp_path / "f.jpg"
     frame.write_bytes(b"\xff\xd8fakejpeg")
-    client, messages = stub_client(SimpleNamespace(stop_reason="end_turn", parsed_output=make_analysis()))
+    client, messages = stub_client(text_response(make_analysis().model_dump_json()))
 
     info = ClipInfo(Path("a.mp4"), 10.0, 1920, 1080, 30.0, True)
     transcript = Transcript(language="es", segments=[Segment(start=1, end=2, text="hola")])
@@ -45,12 +63,28 @@ def test_analyze_clip_sends_frames_and_transcript(tmp_path):
     content = call["messages"][0]["content"]
     assert any(b["type"] == "image" for b in content)
     assert "[1.0-2.0] hola" in content[-1]["text"]
+    assert call["output_config"]["format"]["type"] == "json_schema"
+    assert call["max_tokens"] == CLIP_MAX_TOKENS
 
 
 def test_refusal_raises():
-    client, _ = stub_client(SimpleNamespace(stop_reason="refusal", stop_details=None, parsed_output=None))
-    with pytest.raises(ClaudeError):
+    client, _ = stub_client(SimpleNamespace(stop_reason="refusal", stop_details=None, content=[]))
+    with pytest.raises(ClaudeError, match="declined"):
         ClaudeAnalyst(client=client).build_brief("[]", None)
+
+
+def test_truncated_brief_reports_max_tokens_not_json_error():
+    # Regression: a brief cut off mid-string used to surface as a pydantic "EOF while parsing" error.
+    client, messages = stub_client(text_response('{"video_style":"event_re', stop_reason="max_tokens"))
+    with pytest.raises(ClaudeError, match="max_tokens"):
+        ClaudeAnalyst(client=client).build_brief("[]", None)
+    assert messages.calls[0]["max_tokens"] == BRIEF_MAX_TOKENS
+
+
+def test_schema_mismatch_raises_claude_error():
+    client, _ = stub_client(text_response('{"summary": "only one field"}'))
+    with pytest.raises(ClaudeError, match="ClipAnalysis"):
+        ClaudeAnalyst(client=client).analyze_clip(ClipInfo(Path("a.mp4"), 1.0, 640, 360, 30.0, False), [], Transcript())
 
 
 def test_research_collects_sources():
