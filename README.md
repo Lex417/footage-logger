@@ -243,7 +243,7 @@ translated where the output was in Spanish.
 | Style detected | `pack_opening` | `event_recap` |
 | Story beats | 8 beats → 12 min target | 14 beats → 15 min target |
 | Caught on its own | Two angles of the same session: build a multicam, sync by waveform, use the face-cam mic as master | A 0.3 s accidental tap (skipped) and an `_enhanced` duplicate (keep after an audio A/B) |
-| Research + brief cost | $0.65 (99% of research input from cache) | n/a (run before usage tracking) |
+| Research + brief cost | $0.65 (99% of research input from cache) | about 84K tokens, roughly $0.34 |
 
 Neither context note said "pack opening" or named the hit card. The style, the story and the
 payoff all came from the footage.
